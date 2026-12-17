@@ -44,6 +44,7 @@ It refuses to forecast from stale or thin history rather than store a bad foreca
 - Every run of either job writes a row to `etl_runs`: job, status, rows inserted, updated and rejected, duration, and the full traceback on failure.
 - A failed run exits non-zero, so it shows red in GitHub Actions and GitHub notifies you.
 - The ETL log is uploaded as an artifact when a run fails.
+- GitHub switches off scheduled workflows in a public repository after 60 days without a commit. `.github/workflows/keepalive.yml` re-enables the ETL and forecast workflows on the 1st and 15th of each month, which restarts that count.
 
 ## Data model
 

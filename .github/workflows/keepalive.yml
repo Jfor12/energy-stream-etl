@@ -1,0 +1,27 @@
+name: Keep scheduled jobs on
+
+# GitHub switches off scheduled workflows in a public repository after 60 days
+# without a commit. Re-enabling a workflow through the API restarts that count,
+# so this runs twice a month and re-enables the ETL, the forecast and itself.
+on:
+  schedule:
+    - cron: '17 6 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Re-enable the scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for workflow in etl.yml forecast.yml keepalive.yml; do
+            gh api -X PUT "repos/$REPO/actions/workflows/$workflow/enable"
+            echo "Re-enabled $workflow"
+          done
