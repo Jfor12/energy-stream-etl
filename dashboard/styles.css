@@ -321,6 +321,7 @@ th { color: var(--ink-2); font-weight: 600; position: sticky; top: 0; background
 
 .foot { margin-top: 40px; padding: 24px 0 40px; border-top: 1px solid var(--border); color: var(--ink-2); font-size: 0.875rem; }
 .foot__inner { display: grid; gap: 6px; }
+.foot a { display: inline-block; padding-block: 12px; margin-block: -12px; } /* 18 Dec 2026: a finger-sized tap area, text unmoved */
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (forced-colors: active) {

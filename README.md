@@ -77,7 +77,7 @@ Every chart has a table view, tooltips that work with a mouse, a tap or the keyb
 
 **The forecasting job** is scheduled every 3 hours: the card calls it late after 4½ hours without a run, and failed after a day or a failed run. Settings are stored as `grid:theme` and `grid:range` (the apps on jfor12.github.io share one storage area).
 
-**How fresh the data is** comes from one rule (`freshness` in `dashboard/data.js`), used by both the banner and the Pipeline card: a reading up to 90 minutes old is fresh; older than that, the data is delayed; more than 12 hours old, or a failed last collection run, counts as failed. The API publishes each half hour within minutes, so a delay means the collection job ran late: GitHub often starts the hourly schedule hours late or skips runs.
+**How fresh the data is** comes from one rule (`freshness` in `dashboard/data.js`), used by both the banner and the Pipeline card: a reading whose hour started up to 2½ hours ago is fresh (readings are labelled by the start of their hour, and GitHub usually starts the hourly job up to an hour late); older than that, the data is delayed; more than 12 hours old, or a failed last collection run, counts as failed. The API publishes each half hour within minutes, so a delay means the collection job ran late: GitHub sometimes starts the hourly schedule hours late or skips runs.
 
 To set it up:
 1. **Enable Pages:** under Settings → Pages, set Source to **GitHub Actions**.

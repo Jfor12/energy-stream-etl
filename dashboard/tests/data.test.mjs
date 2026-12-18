@@ -131,6 +131,8 @@ test('one freshness rule: fresh, delayed, failed', () => {
     const at = h => new Date(now - h * 3600000);
     const ok = { job: 'etl', status: 'success', run_timestamp: at(5).toISOString() };
     assert.equal(freshness(at(1), ok, now).state, 'fresh');
+    assert.equal(freshness(at(2.2), ok, now).state, 'fresh', 'an hour-start label 2 hours old is a normal, on-time run');
+    assert.equal(freshness(at(3), ok, now).state, 'delayed');
     const late = freshness(at(5.5), ok, now);
     assert.equal(late.state, 'delayed');
     assert.match(late.message, /5 hours old/);

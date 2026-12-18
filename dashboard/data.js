@@ -37,10 +37,12 @@ export function band(intensity, index = null) {
 }
 
 // How fresh the data is, from one rule, so the banner and the Pipeline card always agree.
-// The API publishes each half hour within minutes, and the collection job is scheduled hourly, so a reading
-// up to 90 minutes old is fresh. Older than that, the job is running late (GitHub often starts scheduled
-// runs hours late, or skips them). More than 12 hours, or a failed last run, counts as failed.
-export const FRESH_HOURS = 1.5;
+// A reading is labelled with the start of its hour, the job is scheduled hourly, and GitHub usually starts
+// scheduled runs up to an hour late, so on a normal day the latest reading's label is up to about 2½ hours
+// old (18 Dec 2026: 1.5 hours flagged ordinary runs as «Data delayed»). Older than that, the job is running
+// late (GitHub sometimes starts runs hours late, or skips them). More than 12 hours, or a failed last run,
+// counts as failed.
+export const FRESH_HOURS = 2.5;
 export const FAILED_HOURS = 12;
 
 export function freshness(latestTime, lastRun, now) {
