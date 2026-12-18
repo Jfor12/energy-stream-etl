@@ -75,7 +75,7 @@ The page shows:
 
 Every chart has a table view, tooltips that work with a mouse, a tap or the keyboard, and light and dark themes. On phones the charts are taller, the supply chart comes before its averages, and the forecast table shows carbon intensity with the other four metrics one tap away.
 
-**The forecasting job** is scheduled every 3 hours: the card calls it late after 4½ hours without a run, and failed after a day or a failed run. Settings are stored as `grid:theme` and `grid:range` (the apps on jfor12.github.io share one storage area).
+**The forecasting job** is scheduled every 3 hours: the card calls it late after 4½ hours without a run, and failed after a day or a failed run. Settings are stored as `grid:theme` and `grid:range` (the apps on jfor12.github.io share one storage area). The last data loaded is kept as `grid:cache` for up to six hours, so a return visit shows the figures at once, dimmed, while the live data loads; if the database can't be reached, those figures stay with a message saying so.
 
 **How fresh the data is** comes from one rule (`freshness` in `dashboard/data.js`), used by both the banner and the Pipeline card: a reading whose hour started up to 2½ hours ago is fresh (readings are labelled by the start of their hour, and GitHub usually starts the hourly job up to an hour late); older than that, the data is delayed; more than 12 hours old, or a failed last collection run, counts as failed. The API publishes each half hour within minutes, so a delay means the collection job ran late: GitHub sometimes starts the hourly schedule hours late or skips runs.
 

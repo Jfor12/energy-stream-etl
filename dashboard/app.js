@@ -34,11 +34,34 @@ async function load() {
         // The newest run of each job, even if the recent list is all one job.
         Object.assign(state, { hourly, daily, forecast, skill, pipeline, lastRuns: [...lastEtl, ...lastForecast], loadedAt: now });
         render();
+        saveCache({ hourly, daily, forecast, skill, pipeline, lastRuns: state.lastRuns });
     } catch (error) {
         setStatus(`${error.message} Showing the last data loaded.`, 'failed');
     } finally {
         for (const chart of document.querySelectorAll('.chart')) chart.classList.remove('is-loading');
     }
+}
+
+// 18 Dec 2026: the last data loaded is kept in this browser, so a return visit shows the figures at once (dimmed
+// while the fresh data loads) instead of dashes for a second or two. Kept for six hours at most; if storage is full
+// or blocked, the dashboard simply waits for the network as before.
+const CACHE_KEY = 'grid:cache';
+const CACHE_MAX_MS = 6 * 3600 * 1000;
+
+function saveCache(data) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data })); } catch {
+        try { localStorage.removeItem(CACHE_KEY); } catch {}
+    }
+}
+
+function showCached() {
+    try {
+        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+        if (!cached?.data?.hourly?.length || !(Date.now() - cached.savedAt < CACHE_MAX_MS)) return;
+        Object.assign(state, cached.data);
+        render();
+        setStatus(''); // the live load decides whether data is delayed
+    } catch { /* a damaged copy is ignored; the live load replaces it */ }
 }
 
 function setStatus(message, kind = '') {
@@ -474,6 +497,7 @@ setRange(RANGES[saved] ? saved : '7d');
 if (!isConfigured(config)) {
     setStatus('This dashboard isn’t connected to a database yet: set SUPABASE_URL and SUPABASE_ANON_KEY as repository variables and redeploy (see the README).');
 } else {
+    showCached();
     load();
     setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
     document.addEventListener('visibilitychange', () => {
