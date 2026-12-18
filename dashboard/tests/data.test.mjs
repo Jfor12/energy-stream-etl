@@ -170,3 +170,19 @@ test('the forecast, scheduled every 3 hours, is late after 4½ hours and failed 
     assert.equal(forecastStatus(run(1, 'failure'), now).state, 'critical');
     assert.equal(forecastStatus(null, now).state, 'unknown');
 });
+
+test('greenestWindow finds the cleanest three consecutive forecast hours from now', async () => {
+    const { greenestWindow } = await import('../data.js');
+    const now = new Date('2026-12-18T10:20:00Z');
+    const hour = h => new Date(Date.UTC(2026, 11, 18, h));
+    const values = { 8: 50, 9: 60, 10: 200, 11: 190, 12: 150, 13: 120, 14: 110, 15: 130, 16: 220 };
+    const forecast = Object.entries(values).map(([h, value]) => ({ time: hour(Number(h)), value }));
+    const best = greenestWindow(forecast, now, 240);
+    assert.equal(best.start.toISOString(), hour(13).toISOString()); // 08:00 and 09:00 have passed
+    assert.equal(best.end.toISOString(), hour(16).toISOString());
+    assert.equal(Math.round(best.average), 120);
+    assert.equal(Math.round(best.vsNow * 100), 50);
+    assert.equal(greenestWindow(forecast.slice(0, 3), now, 240), null, 'not enough future hours');
+    const gappy = [hour(12), hour(14), hour(16)].map(time => ({ time, value: 100 }));
+    assert.equal(greenestWindow(gappy, now, 240), null, 'only consecutive hours count');
+});

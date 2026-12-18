@@ -66,13 +66,14 @@ The public views run with the reader's permissions, as Supabase's security advis
 
 The page shows:
 - the latest reading, with the API's rating (very low to very high), compared first with the 30-day average and then with the same hour yesterday;
+- the greenest three hours in the next 24, from the latest forecast, and how much cleaner they are than now (a good time to charge a car or run the washing machine); hidden when the forecast is stale;
 - the generation mix at that hour: low carbon, with wind and solar shown as part of it, and gas;
 - intensity over 24 hours to 12 months, with the latest 24-hour forecast and its 80% range, the latest reading and the current time marked;
 - the electricity supply mix (generation plus imports, with coal on its own), with each source's average share for the period (hourly up to 7 days, daily beyond);
 - forecast accuracy against the naive baseline, with a one-line summary;
 - pipeline health.
 
-Every chart has a table view, tooltips that work with a mouse, a tap or the keyboard, and light and dark themes.
+Every chart has a table view, tooltips that work with a mouse, a tap or the keyboard, and light and dark themes. On phones the charts are taller, the supply chart comes before its averages, and the forecast table shows carbon intensity with the other four metrics one tap away.
 
 **The forecasting job** is scheduled every 3 hours: the card calls it late after 4½ hours without a run, and failed after a day or a failed run. Settings are stored as `grid:theme` and `grid:range` (the apps on jfor12.github.io share one storage area).
 

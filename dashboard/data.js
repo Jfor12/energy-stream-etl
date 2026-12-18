@@ -186,6 +186,26 @@ export function intensityForecast(forecastRows) {
         .sort((a, b) => a.time - b.time);
 }
 
+// The greenest stretch of `hours` consecutive forecast hours from now on: { start, end, average, vsNow }.
+// vsNow is how much cleaner than `nowValue` it is, as a fraction (0.25 = 25% cleaner). null without enough
+// future forecast hours (a stale forecast leaves none).
+export function greenestWindow(forecast, now, nowValue = null, hours = 3) {
+    // Hours that haven't ended yet.
+    const upcoming = forecast.filter(p => p.value !== null && p.time.getTime() + 3600000 > now.getTime());
+    if (upcoming.length < hours) return null;
+    let best = null;
+    for (let i = 0; i + hours <= upcoming.length; i++) {
+        const slice = upcoming.slice(i, i + hours);
+        // Only truly consecutive hours.
+        if (slice[hours - 1].time - slice[0].time !== (hours - 1) * 3600000) continue;
+        const average = slice.reduce((sum, p) => sum + p.value, 0) / hours;
+        if (!best || average < best.average) best = { start: slice[0].time, end: new Date(slice[hours - 1].time.getTime() + 3600000), average };
+    }
+    if (!best) return null;
+    best.vsNow = nowValue ? (nowValue - best.average) / nowValue : null;
+    return best;
+}
+
 // Latest ETL and forecast runs, for the pipeline card. Data collection is judged by freshness() (the same
 // rule as the banner) when the latest reading's time is given.
 export function pipelineStatus(runs, now, latestReading = undefined) {

@@ -74,7 +74,8 @@ function frame(container, { height: maxHeight, marginFor, yDomain, yFormat, time
         container.replaceChildren();
         const width = Math.max(260, container.clientWidth);
         // Shorter on narrow screens so the chart keeps a sensible shape.
-        const height = Math.round(Math.min(maxHeight, Math.max(200, width * 0.6)));
+        // Phones get a taller chart than the width alone would give, so the lines aren't squashed flat.
+        const height = Math.round(Math.min(maxHeight, Math.max(width < 480 ? 260 : 200, width * 0.6)));
         const margin = marginFor(width);
         const plotW = width - margin.left - margin.right;
         const plotH = height - margin.top - margin.bottom;
