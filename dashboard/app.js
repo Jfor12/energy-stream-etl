@@ -4,7 +4,7 @@
 
 import {
     FUELS, RANGES, createClient, isConfigured, dayString, toSeries, summarise,
-    intensityForecast, pipelineStatus, skillRows, skillSummary, mixAverages, freshness, num,
+    intensityForecast, pipelineStatus, skillRows, skillSummary, mixAverages, freshness, num, greenestWindow,
 } from './data.js';
 import { lineChart, stackedArea, legend, tableView, formatTime } from './charts.js';
 
@@ -148,6 +148,8 @@ function renderNow() {
         delta.append(strong, ' than this time yesterday');
     }
 
+    renderBest(summary.intensity, now);
+
     // The mix now: wind and solar shown as part of low carbon.
     $('#mixnow-title').textContent = `Generation mix at ${clockFmt.format(summary.time)}`;
     $('#tile-windsolar').textContent = pct(summary.windSolar);
@@ -157,6 +159,24 @@ function renderNow() {
     $('#bar-windsolar').style.width = width(summary.windSolar);
     $('#bar-lowcarbon').style.width = width((summary.lowCarbon ?? 0) - (summary.windSolar ?? 0));
     $('#bar-gas').style.width = width(summary.gas);
+}
+
+// When to use electricity: the cleanest three forecast hours ahead, compared with now. Hidden when the
+// forecast is stale or missing.
+function renderBest(nowValue, now) {
+    const best = greenestWindow(intensityForecast(state.forecast), now, nowValue);
+    const card = $('#best');
+    card.hidden = !best;
+    if (!best) return;
+    const day = date => {
+        const same = date.toDateString() === now.toDateString();
+        return same ? '' : ` ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short' }).format(date)}`;
+    };
+    $('#best-when').textContent = `${clockFmt.format(best.start)}–${clockFmt.format(best.end)}${day(best.start)}`;
+    const average = `about ${intFmt.format(Math.round(best.average))} gCO₂/kWh`;
+    $('#best-why').textContent = best.vsNow !== null && best.vsNow >= 0.05
+        ? `Forecast ${average}, ${Math.round(best.vsNow * 100)}% cleaner than now: a good time to charge a car or run the washing machine or dishwasher.`
+        : `Forecast ${average}. It won’t get much cleaner than now in the next 24 hours, so now is as good a time as any.`;
 }
 
 function rangeData() {
@@ -335,6 +355,20 @@ function renderAccuracy() {
         });
     }
     container.append(table);
+    if (rows.length > 1) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'linkish accuracy__more';
+        more.setAttribute('aria-expanded', 'false');
+        more.textContent = `Show the other ${rows.length - 1} forecasts`;
+        more.addEventListener('click', () => {
+            const open = !container.classList.contains('is-all');
+            container.classList.toggle('is-all', open);
+            more.setAttribute('aria-expanded', String(open));
+            more.textContent = open ? 'Show carbon intensity only' : `Show the other ${rows.length - 1} forecasts`;
+        });
+        container.append(more);
+    }
     const note = document.createElement('p');
     note.className = 'note';
     note.textContent = 'Error is the average gap between forecast and outcome (grams for intensity, percentage points for shares). “Difference” compares it with repeating the value from 24 hours earlier; lower is better. A well-calibrated 80% range contains about 80% of outcomes.';
