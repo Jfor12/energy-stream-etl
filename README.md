@@ -43,7 +43,7 @@ Every run re-reads the previous 24 hours, so a run GitHub delays or skips leaves
 
 Backfills (`--days`) save each day as soon as it is fetched, in a single database round trip. If the API keeps failing on one day, that day is skipped and listed in `etl_runs`, and the run shows red. Everything else is kept, and a rerun fills in the gap.
 
-**Forecasting** (`forecast.py`, every 3 hours). GitHub often starts scheduled runs hours late, so the forecast job runs the collection first rather than relying on the hourly run. Working from the latest complete hour, it:
+**Forecasting** (`forecast.py`, every 3 hours). The forecast job runs the collection first rather than relying on the hourly run. Working from the latest complete hour, it:
 
 - takes the last 14 days of carbon intensity and the wind, solar, gas and nuclear shares;
 - forecasts the next 24 hours of each with [`amazon/chronos-bolt-small`](https://huggingface.co/amazon/chronos-bolt-small), a pretrained time-series model that runs on the Actions CPU;
@@ -57,6 +57,7 @@ It refuses to forecast from stale or thin history rather than store a bad foreca
 
 - Every run of either job writes a row to `etl_runs`: job, status, rows inserted, updated and rejected, duration, and the full traceback on failure.
 - A failed run exits non-zero, so it shows red in GitHub Actions and GitHub notifies you. The ETL log is uploaded as an artifact when a run fails.
+- **The clock is Cloudflare's, not GitHub's.** GitHub starts scheduled workflows hours late on a quiet repository: in the two weeks to 19 December 2026 the hourly job ran about every 9 hours (21 at worst) and the dashboard said «Data delayed» most of the day. A Cloudflare cron trigger (the `personal-website` Worker in [Jfor12/personal_website](https://github.com/Jfor12/personal_website), `worker/schedule.ts`) now starts `etl.yml` every hour at :10 and `forecast.yml` every 3 hours at :40 through `workflow_dispatch`, using a fine-grained token that can only start workflows in this repository. The `schedule:` entries stay as a fallback; because every run re-reads 24 hours and upserts on the hour, a duplicate run changes nothing.
 - GitHub switches off scheduled workflows in a public repository after 60 days without a commit. `.github/workflows/keepalive.yml` re-enables the ETL and forecast workflows on the 1st and 15th of each month, which restarts that count.
 
 **Dashboard** (`dashboard/`). A static page (plain HTML, CSS and JavaScript, no build step) that reads live data in the browser from Supabase's REST API with the public anon key. That key can only read the `dashboard_*` views: `sql/public_api.sql` closes everything else to it, including the raw tables, `etl_runs` with its error messages, and the older views, and locks the raw tables with row-level security. The public views run with the reader's permissions, as Supabase's security advisor requires; each passes on a view of the same name in the `dashboard_private` schema, which does the work with its owner's permissions. Supabase's API doesn't serve that schema, so keep it off the list of exposed schemas.

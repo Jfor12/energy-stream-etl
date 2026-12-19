@@ -1,8 +1,10 @@
 name: Grid Forecast
 
+# Started every 3 hours at :40 by the same Cloudflare cron trigger as the ETL (see etl.yml); GitHub's own timer
+# below is the fallback. The job collects the latest readings itself first.
 on:
   schedule:
-    - cron: '37 */3 * * *'  # every 3 hours; collects the latest readings itself first
+    - cron: '37 */3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

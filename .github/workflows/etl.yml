@@ -1,8 +1,12 @@
 name: Grid ETL Pipeline
 
+# Started every hour at :10 by a Cloudflare cron trigger (the personal-website Worker, worker/schedule.ts in
+# Jfor12/personal_website), through workflow_dispatch: GitHub's own timer below starts runs hours late on a quiet
+# repository (December 2026: about every 9 hours), so it is only the fallback. Each run re-reads the last 24 hours
+# and writes each hour once, so an extra, late or skipped run does no harm.
 on:
   schedule:
-    - cron: '7 * * * *'  # hourly; each run re-reads the last 24 hours, so delayed or skipped runs leave no gaps
+    - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       days:
