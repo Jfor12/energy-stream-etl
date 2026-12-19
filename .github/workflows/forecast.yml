@@ -38,7 +38,8 @@ jobs:
           path: ~/.cache/huggingface
           key: hf-chronos-bolt-small
 
-      # GitHub often starts scheduled runs hours late, or skips them, so the
+      # Since 19 Dec 2026 a Cloudflare cron (Jfor12/personal_website, worker/schedule.ts) starts this and the
+      # hourly ETL on time; GitHub's own schedule, often hours late, stays as the fallback. Either way the
       # hourly ETL can't be relied on to have run just before this. Collecting
       # first means the forecast starts from the latest hour. If it fails, the
       # forecast still runs when the data is recent enough (and refuses when not).
