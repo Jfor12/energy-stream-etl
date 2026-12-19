@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createClient, summarise, toSeries, intensityForecast, pipelineStatus, skillRows, niceTicks, dayString, mixAverages, FUELS,
-    band, freshness, skillSummary, forecastStatus,
+    band, freshness, skillSummary, forecastStatus, dataAge,
 } from '../data.js';
 
 const hour = t => new Date(Date.UTC(2026, 8, 25, t)).toISOString();
@@ -141,7 +141,7 @@ test('one freshness rule: fresh, delayed, failed', () => {
     // The Pipeline card uses the same rule, so it can't say "Running normally" while the banner says delayed.
     const card = pipelineStatus([ok], now, at(5.5)).etl;
     assert.equal(card.state, 'warning');
-    assert.equal(card.label, 'Delayed');
+    assert.equal(card.label, 'Running late');
     assert.equal(pipelineStatus([ok], now, at(0.5)).etl.label, 'Up to date');
 });
 
@@ -167,7 +167,7 @@ test('the forecast, scheduled every 3 hours, is late after 4½ hours and failed 
     const now = new Date(Date.UTC(2026, 9, 31, 12));
     const run = (h, status = 'success') => ({ job: 'forecast', status, run_timestamp: new Date(now - h * 3600000).toISOString() });
     assert.equal(forecastStatus(run(3), now).state, 'good');
-    assert.equal(forecastStatus(run(6), now).label, 'Late: no run for 6 hours');
+    assert.equal(forecastStatus(run(6), now).label, 'Running late: last forecast 6 hours ago');
     assert.equal(forecastStatus(run(25), now).state, 'critical');
     assert.equal(forecastStatus(run(1, 'failure'), now).state, 'critical');
     assert.equal(forecastStatus(null, now).state, 'unknown');
@@ -187,4 +187,48 @@ test('greenestWindow finds the cleanest three consecutive forecast hours from no
     assert.equal(greenestWindow(forecast.slice(0, 3), now, 240), null, 'not enough future hours');
     const gappy = [hour(12), hour(14), hour(16)].map(time => ({ time, value: 100 }));
     assert.equal(greenestWindow(gappy, now, 240), null, 'only consecutive hours count');
+});
+
+test('the latest data\'s age reads in plain words', () => {
+    assert.equal(dataAge(0.3), '18 minutes old');
+    assert.equal(dataAge(4.2), 'about 4 hours old');
+    assert.equal(dataAge(1), 'about 1 hour old');
+    assert.equal(dataAge(60), 'about 3 days old');
+    assert.equal(dataAge(null), '');
+});
+
+test('goodTimeNow answers in plain words, and falls back to the forecast when the reading is old', async () => {
+    const { goodTimeNow } = await import('../data.js');
+    const now = new Date('2026-12-19T15:20:00Z');
+    const hour = h => new Date(Date.UTC(2026, 11, 19, h));
+    const clock = date => date.toISOString().slice(11, 16);
+    const series = values => Object.entries(values).map(([h, value]) => ({ time: hour(Number(h)), value }));
+    const flat = series({ 15: 100, 16: 105, 17: 110, 18: 104, 19: 100, 20: 98 });
+    const dip = series({ 15: 200, 16: 190, 17: 180, 18: 90, 19: 80, 20: 85, 21: 150 });
+
+    const clean = goodTimeNow({ intensity: 60, ageHours: 1, forecast: flat, now, clock });
+    assert.equal(clean.verdict, 'yes');
+    assert.match(clean.headline, /^Yes/);
+
+    const average = goodTimeNow({ intensity: 104, ageHours: 1, forecast: flat, now, clock });
+    assert.equal(average.verdict, 'ok');
+    assert.equal(average.basis, 'reading');
+
+    const wait = goodTimeNow({ intensity: 200, ageHours: 1, forecast: dip, now, clock });
+    assert.equal(wait.verdict, 'wait');
+    assert.match(wait.headline, /18:00/);
+    assert.match(wait.detail, /18:00–21:00/);
+
+    // A reading four hours old isn't "now": the forecast for the current hour is used, and the answer says so.
+    const stale = goodTimeNow({ intensity: 60, ageHours: 4.3, forecast: dip, now, clock });
+    assert.equal(stale.basis, 'forecast');
+    assert.equal(stale.value, 200);
+    assert.equal(stale.verdict, 'wait');
+    assert.match(stale.detail, /uses the forecast/);
+
+    // Old reading and no forecast for this hour: no guess.
+    const unknown = goodTimeNow({ intensity: 60, ageHours: 4.3, forecast: series({ 9: 100, 10: 100 }), now, clock });
+    assert.equal(unknown.verdict, 'unknown');
+    // The API's own rating wins over the bands for a fresh reading.
+    assert.equal(goodTimeNow({ intensity: 95, index: 'low', ageHours: 1, forecast: flat, now, clock }).verdict, 'yes');
 });

@@ -10,10 +10,12 @@ Behind it, an hourly Python pipeline on GitHub Actions collects carbon intensity
 
 The dashboard shows:
 
-- the latest carbon intensity (gCO₂/kWh), with the API's rating (very low to very high), compared first with the 30-day average and then with the same hour yesterday;
+- a plain answer to «Is now a good time to use power?» at the top (`goodTimeNow` in `dashboard/data.js`): yes when the electricity is rated low or very low, «better to wait until…» when the forecast shows three hours at least 20% cleaner, otherwise an average time. When the latest reading is more than 2½ hours old it answers from the forecast for the current hour and says so, or says it can't tell;
+- a notice at the top whenever the readings or the forecast are late, naming the time the data is from;
+- the latest carbon intensity (grams of CO₂ per kWh), with the API's rating (very low to very high), compared first with the 30-day average and then with the same hour yesterday;
 - the greenest three hours in the next 24, from the latest forecast, and how much cleaner they are than now (a good time to charge a car or run the washing machine); hidden when the forecast is stale;
 - the generation mix at that hour: low carbon, with wind and solar shown as part of it, and gas;
-- intensity over 24 hours to 12 months, with the latest 24-hour forecast and its 80% range, the latest reading and the current time marked;
+- intensity over 24 hours to 12 months, with the latest 24-hour forecast and its likely (80%) range, the latest reading and the current time marked;
 - the electricity supply mix (generation plus imports, with coal on its own), with each source's average share for the period (hourly up to 7 days, daily beyond);
 - forecast accuracy against a naive baseline, with a one-line summary;
 - pipeline health.
@@ -61,7 +63,7 @@ It refuses to forecast from stale or thin history rather than store a bad foreca
 
 **Dashboard** (`dashboard/`). A static page (plain HTML, CSS and JavaScript, no build step) that reads live data in the browser from Supabase's REST API with the public anon key. That key can only read the `dashboard_*` views: `sql/public_api.sql` closes everything else to it, including the raw tables, `etl_runs` with its error messages, and the older views, and locks the raw tables with row-level security. The public views run with the reader's permissions, as Supabase's security advisor requires; each passes on a view of the same name in the `dashboard_private` schema, which does the work with its owner's permissions. Supabase's API doesn't serve that schema, so keep it off the list of exposed schemas.
 
-- **Freshness** comes from one rule (`freshness` in `dashboard/data.js`), used by both the banner and the Pipeline card. A reading whose hour started up to 2½ hours ago is fresh (readings are labelled by the start of their hour, and GitHub usually starts the hourly job up to an hour late); older than that, the data is delayed; more than 12 hours old, or a failed last collection run, counts as failed. The API publishes each half hour within minutes, so a delay means the collection job ran late.
+- **Freshness** comes from one rule (`freshness` in `dashboard/data.js`), used by both the banner and the Data updates card (formerly «Pipeline»). A reading whose hour started up to 2½ hours ago is fresh (readings are labelled by the start of their hour, and GitHub usually starts the hourly job up to an hour late); older than that, the data is delayed; more than 12 hours old, or a failed last collection run, counts as failed. The API publishes each half hour within minutes, so a delay means the collection job ran late.
 - **The forecasting job** is shown as late after 4½ hours without a run, and failed after a day or a failed run.
 - **Stored in the browser:** `grid:theme` and `grid:range` for the settings, and `grid:cache`, the last data loaded, kept for up to six hours. If the database can't be reached, the cached figures stay with a message saying so. The apps on jfor12.github.io share one storage area, hence the `grid:` prefix.
 

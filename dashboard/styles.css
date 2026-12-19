@@ -150,8 +150,23 @@ h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: 
 
 .status { min-height: 0; }
 .status:not(:empty) { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: var(--wash); color: var(--ink); font-size: 0.9rem; }
+.status--delayed:not(:empty), .status--failed:not(:empty) { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; font-size: 1rem; font-weight: 500; line-height: 1.4; }
+.status--delayed:not(:empty)::before, .status--failed:not(:empty)::before { content: "!"; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--warning); color: #0b0b0b; font-weight: 700; }
+.status--failed:not(:empty)::before { background: var(--critical); color: #fff; }
 .status--delayed:not(:empty) { border-left: 4px solid var(--warning); }
 .status--failed:not(:empty) { border-left: 4px solid var(--critical); }
+
+/* The plain answer (19 Dec 2026): the first thing on the page, coloured by verdict and always in words */
+.answer { --a: var(--axis); margin: 0 0 12px; border-left: 6px solid var(--a); }
+.answer[hidden] { display: none; }
+.answer--yes { --a: var(--band-very-low); }
+.answer--ok { --a: var(--band-moderate); }
+.answer--wait { --a: var(--band-high); }
+.card .answer__title { margin: 0; font-size: 0.9375rem; font-weight: 500; color: var(--muted); }
+.answer__headline { margin: 2px 0 0; font-size: clamp(1.5rem, 1.2rem + 1.6vw, 2.1rem); font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.answer__detail { margin: 6px 0 0; color: var(--ink-2); max-width: 62ch; }
+.hero__old { color: var(--ink); font-weight: 600; }
+.hero__explain { color: var(--muted); font-size: 0.875rem; max-width: 46ch; }
 
 /* Right now: the headline (with its rating and the 30-day average beside it) and the mix at that hour */
 .now { display: grid; gap: 12px; margin-bottom: 20px; }

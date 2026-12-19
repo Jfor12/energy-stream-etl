@@ -50,13 +50,13 @@ export function freshness(latestTime, lastRun, now) {
     const hours = n => `${Math.floor(n)} hour${Math.floor(n) === 1 ? '' : 's'}`;
     if (age === null) return { state: 'failed', label: 'No readings', message: 'No readings have been collected yet.', age };
     if (lastRun?.status === 'failure') {
-        return { state: 'failed', label: 'Last run failed', message: `The collection job failed on its last run, so the latest reading is ${hours(age)} old.`, age };
+        return { state: 'failed', label: 'Last run failed', message: `The latest reading is ${hours(age)} old, because the last update failed. The figures below may be out of date.`, age };
     }
     if (age > FAILED_HOURS) {
-        return { state: 'failed', label: `No new data for ${hours(age)}`, message: `No new readings for ${hours(age)}: the collection job isn’t running.`, age };
+        return { state: 'failed', label: `No new data for ${hours(age)}`, message: `There have been no new readings for ${hours(age)}. The figures below are out of date.`, age };
     }
     if (age > FRESH_HOURS) {
-        return { state: 'delayed', label: 'Delayed', message: `The latest reading is ${hours(age)} old: the hourly collection job started late. The next run fills the gap.`, age };
+        return { state: 'delayed', label: 'Running late', message: `The latest reading is ${hours(age)} old. Readings normally arrive every hour; the next update fills the gap.`, age };
     }
     return { state: 'fresh', label: 'Up to date', message: '', age };
 }
@@ -208,6 +208,53 @@ export function greenestWindow(forecast, now, nowValue = null, hours = 3) {
     return best;
 }
 
+// The plain answer to "Is now a good time to use power?", from the latest reading when it is fresh and from
+// the forecast for the current hour when it is not (19 Dec 2026: a friend testing on a phone found a reading four
+// hours old and no answer in plain words). Returns { verdict, headline, detail, basis, value }:
+// verdict 'yes' | 'ok' | 'wait' | 'unknown'; basis 'reading' | 'forecast' | null.
+// `clock` formats a Date as a UK time of day; `best` is greenestWindow()'s result for the same `now`.
+export function goodTimeNow({ intensity, index = null, ageHours, forecast = [], now, clock }) {
+    const fresh = intensity !== null && intensity !== undefined && ageHours !== null && ageHours <= FRESH_HOURS;
+    const hourNow = forecast.find(p => p.value !== null && p.time <= now && now - p.time < 3600000);
+    const value = fresh ? intensity : hourNow?.value ?? null;
+    const basis = fresh ? 'reading' : hourNow ? 'forecast' : null;
+    if (value === null) {
+        return {
+            verdict: 'unknown', basis, value,
+            headline: 'Can’t say right now',
+            detail: 'There is no recent reading and no forecast for this hour. Check back later.',
+        };
+    }
+    const rating = band(value, fresh ? index : null);
+    const best = greenestWindow(forecast, now, value);
+    const clean = rating.key === 'very low' || rating.key === 'low';
+    const dirty = rating.key === 'high' || rating.key === 'very high';
+    const muchCleanerLater = best && best.vsNow !== null && best.vsNow >= 0.2 && best.start > now;
+    const sameDay = best && best.start.toDateString() === now.toDateString();
+    const when = best ? `${clock(best.start)}–${clock(best.end)}${sameDay ? '' : ' tomorrow'}` : '';
+    const cleaner = best && best.vsNow !== null ? `about ${Math.round(best.vsNow * 100)}% cleaner` : '';
+    const guess = basis === 'forecast' ? ' This answer uses the forecast, as the latest reading is old.' : '';
+    if (clean) {
+        return {
+            verdict: 'yes', basis, value,
+            headline: 'Yes, now is a good time',
+            detail: `Most of the electricity is coming from clean sources.${muchCleanerLater ? ` It should be even cleaner around ${when}.` : ''}${guess}`,
+        };
+    }
+    if (muchCleanerLater) {
+        return {
+            verdict: 'wait', basis, value,
+            headline: `Better to wait until ${clock(best.start)}${sameDay ? '' : ' tomorrow'}, if you can`,
+            detail: `The electricity should be ${cleaner} around ${when}: a better time for the washing machine, the dishwasher or charging a car.${guess}`,
+        };
+    }
+    return {
+        verdict: 'ok', basis, value,
+        headline: dirty ? 'Not a great time, but waiting won’t help much' : 'It’s an average time',
+        detail: `${dirty ? 'A lot of the electricity is coming from gas' : 'The electricity is neither especially clean nor dirty'}${best ? ', and it isn’t forecast to get much cleaner in the next 24 hours' : ''}.${guess}`,
+    };
+}
+
 // Latest ETL and forecast runs, for the pipeline card. Data collection is judged by freshness() (the same
 // rule as the banner) when the latest reading's time is given.
 export function pipelineStatus(runs, now, latestReading = undefined) {
@@ -241,9 +288,17 @@ export function forecastStatus(run, now) {
     const hours = (now - new Date(run.run_timestamp)) / 3600000;
     if (run.status === 'failure') return { state: 'critical', label: 'Last run failed', run };
     if (hours > 24) return { state: 'critical', label: `No run for ${Math.floor(hours)} hours`, run };
-    if (hours > FORECAST_EVERY_HOURS * 1.5) return { state: 'warning', label: `Late: no run for ${Math.floor(hours)} hours`, run };
+    if (hours > FORECAST_EVERY_HOURS * 1.5) return { state: 'warning', label: `Running late: last forecast ${Math.floor(hours)} hours ago`, run };
     if (run.status === 'partial') return { state: 'warning', label: 'Last run finished with warnings', run };
     return { state: 'good', label: 'Running normally', run };
+}
+
+// How old the latest data is, in plain words: "20 minutes old", "about 4 hours old", "about 2 days old".
+export function dataAge(ageHours) {
+    if (ageHours === null || ageHours === undefined || !Number.isFinite(ageHours)) return '';
+    if (ageHours < 1) return `${Math.max(1, Math.round(ageHours * 60))} minutes old`;
+    if (ageHours < 48) { const h = Math.round(ageHours); return `about ${h} hour${h === 1 ? '' : 's'} old`; }
+    return `about ${Math.round(ageHours / 24)} days old`;
 }
 
 // One plain sentence for the intensity forecast's skill, e.g. "The model's forecasts are about 21% closer
@@ -252,10 +307,10 @@ export function skillSummary(rows) {
     const row = rows.find(r => r.metric === 'Overall_Intensity');
     if (!row || row.skill === null) return '';
     const pct = Math.round(Math.abs(row.skill) * 100);
-    if (pct < 3) return 'For carbon intensity, the model does about as well as repeating yesterday’s value.';
+    if (pct < 3) return 'The forecast does about as well as a simple guess: repeating yesterday’s value.';
     return row.skill > 0
-        ? `For carbon intensity, the model beats the simple forecast (repeating yesterday’s value) by about ${pct}%: its average error is ${pct}% smaller.`
-        : `For carbon intensity, the model does worse than the simple forecast (repeating yesterday’s value): its average error is about ${pct}% larger.`;
+        ? `The forecast beats a simple guess (repeating yesterday’s value) by about ${pct}%: its average error is ${pct}% smaller.`
+        : `The forecast does worse than a simple guess (repeating yesterday’s value): its average error is about ${pct}% larger.`;
 }
 
 export function skillRows(rows) {

@@ -46,20 +46,27 @@
 <main id="main" class="wrap" tabindex="-1">
   <p class="status" id="status" role="status" aria-live="polite"></p>
 
+  <section class="card answer" id="answer" aria-labelledby="answer-title" hidden>
+    <h2 class="answer__title" id="answer-title">Is now a good time to use power?</h2>
+    <p class="answer__headline" id="answer-headline"></p>
+    <p class="answer__detail" id="answer-detail"></p>
+  </section>
+
   <section class="now" aria-labelledby="now-title">
     <h2 id="now-title" class="vh">Right now</h2>
     <div class="hero card">
-      <p class="hero__label">Carbon intensity · <span id="now-time">latest reading –</span></p>
+      <p class="hero__label">CO₂ from electricity · <span id="now-time">latest data –</span></p>
       <div class="hero__row">
-        <p class="hero__value"><span id="now-value">–</span><span class="hero__unit">gCO₂/kWh</span></p>
-        <p class="hero__avg"><span class="hero__avg-label">30-day average</span> <strong id="now-average">–</strong> <span class="hero__avg-unit">gCO₂/kWh</span></p>
+        <p class="hero__value"><span id="now-value">–</span><span class="hero__unit">grams of CO₂ per kWh</span></p>
+        <p class="hero__avg"><span class="hero__avg-label">30-day average</span> <strong id="now-average">–</strong> <span class="hero__avg-unit">grams per kWh</span></p>
       </div>
       <p class="verdict" id="now-band" hidden></p>
+      <p class="hero__explain">A kWh is one unit of electricity on your bill, about one washing machine load. Lower is cleaner.</p>
       <p class="compare" id="now-compare"></p>
       <p class="delta" id="now-delta"></p>
     </div>
     <div class="card mixnow" role="group" aria-labelledby="mixnow-title">
-      <p class="mixnow__title" id="mixnow-title">Generation mix, latest reading</p>
+      <p class="mixnow__title" id="mixnow-title">Where the electricity came from, latest reading</p>
       <div class="share">
         <p class="share__head"><span>Low carbon</span><strong id="tile-lowcarbon">–</strong></p>
         <div class="share__bar" aria-hidden="true"><span class="share__fill share__fill--ws" id="bar-windsolar"></span><span class="share__fill share__fill--lc" id="bar-lowcarbon"></span></div>
@@ -93,8 +100,8 @@
   </div>
 
   <section class="card chart-card" aria-labelledby="intensity-title">
-    <h2 id="intensity-title">Carbon intensity</h2>
-    <p class="card__sub" id="intensity-sub">Grams of CO₂ per kilowatt-hour of electricity generated.</p>
+    <h2 id="intensity-title">How clean the electricity is</h2>
+    <p class="card__sub" id="intensity-sub">Grams of CO₂ for each unit (kWh) of electricity: lower is cleaner.</p>
     <ul class="legend" id="intensity-legend"></ul>
     <div class="chart" id="intensity-chart"></div>
     <p class="chart-hint">Hover or tap the chart for exact values; with a keyboard, select it and use the arrow keys.</p>
@@ -102,7 +109,7 @@
   </section>
 
   <section class="card chart-card" aria-labelledby="mix-title">
-    <h2 id="mix-title">Electricity supply</h2>
+    <h2 id="mix-title">Where the electricity comes from</h2>
     <p class="card__sub" id="mix-sub">Share of Great Britain’s electricity supply by source.</p>
     <div class="mix">
       <div class="mix__summary">
@@ -112,22 +119,22 @@
       <div class="chart" id="mix-chart"></div>
     </div>
     <p class="chart-hint">Hover or tap the chart for exact values; with a keyboard, select it and use the arrow keys.</p>
-    <p class="note">Imports come from other countries through interconnectors: they are part of Great Britain’s supply, not its own generation.</p>
+    <p class="note">Imports are electricity bought from other countries through undersea cables.</p>
     <details class="table-view" id="mix-table"><summary>Show as a table</summary><div class="table-wrap"></div></details>
   </section>
 
   <div class="columns">
     <section class="card" aria-labelledby="accuracy-title">
       <h2 id="accuracy-title">How good is the forecast?</h2>
-      <p class="card__sub">Every three hours, a forecasting model (Chronos-Bolt) forecasts the next 24 hours. Its average error is compared with a simple forecast: repeating the value from 24 hours earlier.</p>
+      <p class="card__sub">Every three hours, a computer model forecasts the next 24 hours. Here it is checked against what really happened, and against a simple guess: repeating the value from 24 hours earlier.</p>
       <p class="skill-summary" id="skill-summary"></p>
       <div class="accuracy" id="accuracy"></div>
     </section>
 
     <section class="card" aria-labelledby="pipeline-title">
-      <h2 id="pipeline-title">Pipeline</h2>
+      <h2 id="pipeline-title">Is the data up to date?</h2>
       <ul class="health" id="health"></ul>
-      <details class="table-view" id="runs-table"><summary>Recent runs</summary><div class="table-wrap"></div></details>
+      <details class="table-view" id="runs-table"><summary>Recent updates</summary><div class="table-wrap"></div></details>
     </section>
   </div>
 </main>
