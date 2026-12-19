@@ -165,7 +165,6 @@ h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: 
 .card .answer__title { margin: 0; font-size: 0.9375rem; font-weight: 500; color: var(--muted); }
 .answer__headline { margin: 2px 0 0; font-size: clamp(1.5rem, 1.2rem + 1.6vw, 2.1rem); font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
 .answer__detail { margin: 6px 0 0; color: var(--ink-2); max-width: 62ch; }
-.hero__old { color: var(--ink); font-weight: 600; }
 .hero__explain { color: var(--muted); font-size: 0.875rem; max-width: 46ch; }
 
 /* Right now: the headline (with its rating and the 30-day average beside it) and the mix at that hour */
@@ -212,13 +211,6 @@ h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: 
 .share__swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 :root[data-theme="dark"] { --share-ws: #3fbf7a; --share-lc: #1f5c3b; }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --share-ws: #3fbf7a; --share-lc: #1f5c3b; } }
-.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (min-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.tile { padding: 16px; }
-.tile__label { font-size: 0.875rem; color: var(--ink-2); }
-.tile__value { font-size: 1.75rem; font-weight: 600; line-height: 1.2; margin: 4px 0 2px; }
-.tile__note { font-size: 0.8125rem; color: var(--muted); }
 
 /* Time range: labelled, one row, directly above the charts it controls */
 .range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 12px; }
@@ -235,7 +227,7 @@ h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: 
 
 .chart-card { margin-bottom: 16px; }
 .columns { display: grid; gap: 16px; }
-.columns > *, .now > *, .tiles > * { min-width: 0; }  /* wide tables scroll inside their card */
+.columns > *, .now > * { min-width: 0; }  /* wide tables scroll inside their card */
 @media (min-width: 900px) { .columns { grid-template-columns: 3fr 2fr; align-items: start; } }
 
 /* Legends: swatch + ink text */
@@ -279,7 +271,6 @@ h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: 
 .chart__band { stroke: none; }
 .chart__area { stroke: var(--surface); stroke-width: 2; stroke-linejoin: round; }
 .chart__area--dense { stroke-width: 1; }  /* many points per pixel: a 2px seam would be all you see */
-.chart__now { stroke: var(--axis); stroke-width: 1; }
 .chart__crossline { stroke: var(--muted); stroke-width: 1; shape-rendering: crispEdges; }
 .chart__dot { stroke: var(--surface); stroke-width: 2; }
 .chart__empty { color: var(--muted); padding: 48px 0; text-align: center; }
