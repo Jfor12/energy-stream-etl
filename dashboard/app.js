@@ -5,6 +5,7 @@
 import {
     FUELS, RANGES, createClient, isConfigured, dayString, toSeries, summarise,
     intensityForecast, pipelineStatus, skillRows, skillSummary, mixAverages, freshness, num, greenestWindow,
+    applianceAdvice, dataAge,
 } from './data.js';
 import { lineChart, stackedArea, legend, tableView, formatTime } from './charts.js';
 
@@ -92,9 +93,9 @@ function timeAgo(date, now = new Date()) {
 function render() {
     for (const chart of charts) chart.destroy();
     charts = [];
-    // One rule for how fresh the data is: the banner and the Pipeline card both come from it.
+    // One rule for how fresh the data is: the banner and the Data updates card both come from it.
     const fresh = freshness(latestReading(), lastEtlRun(), new Date());
-    setStatus(fresh.state === 'fresh' ? '' : `${fresh.state === 'failed' ? 'Data collection has stopped.' : 'Data delayed.'} ${fresh.message}`, fresh.state);
+    setStatus(fresh.state === 'fresh' ? '' : `${fresh.state === 'failed' ? 'Data collection has stopped.' : 'Data running late.'} ${fresh.message}`, fresh.state);
     renderNow();
     renderIntensity();
     renderMix();
@@ -113,9 +114,11 @@ function renderNow() {
         return;
     }
     $('#now-value').textContent = summary.intensity === null ? '–' : intFmt.format(summary.intensity);
-    // "Latest reading Sat 31 Oct, 06:00", with "(estimate)" explained on tap or hover.
+    // "Latest data from 06:00, about 4 hours old", with "(an estimate)" explained on tap or hover.
     const time = $('#now-time');
-    time.replaceChildren(`latest reading ${formatTime(summary.time)}`);
+    const sameDay = summary.time.toDateString() === now.toDateString();
+    const age = dataAge(summary.ageHours);
+    time.replaceChildren(`latest data from ${sameDay ? clockFmt.format(summary.time) : formatTime(summary.time)}${age ? `, ${age}` : ''}`);
     if (!summary.isActual) {
         const tip = document.createElement('button');
         tip.type = 'button';
@@ -134,7 +137,7 @@ function renderNow() {
             tip.setAttribute('aria-expanded', String(open));
             note.hidden = !open;
         });
-        time.append(' (', tip, ')', note);
+        time.append(' (an ', tip, ')', note);
     }
 
     // The verdict: the API's own rating, in words and colour.
@@ -171,7 +174,14 @@ function renderNow() {
         delta.append(strong, ' than this time yesterday');
     }
 
-    renderBest(summary.intensity, now);
+    const best = renderBest(summary.intensity, now);
+
+    // The plain answer to "is now a good time to run the washing machine?".
+    const advice = applianceAdvice(summary, best);
+    const adviceEl = $('#now-advice');
+    adviceEl.hidden = !advice;
+    adviceEl.className = advice ? `advice advice--${advice.good ? 'good' : 'wait'}` : 'advice';
+    adviceEl.textContent = advice ? advice.text : '';
 
     // The mix now: wind and solar shown as part of low carbon.
     $('#mixnow-title').textContent = `Generation mix at ${clockFmt.format(summary.time)}`;
@@ -190,16 +200,17 @@ function renderBest(nowValue, now) {
     const best = greenestWindow(intensityForecast(state.forecast), now, nowValue);
     const card = $('#best');
     card.hidden = !best;
-    if (!best) return;
+    if (!best) return null;
     const day = date => {
         const same = date.toDateString() === now.toDateString();
         return same ? '' : ` ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short' }).format(date)}`;
     };
     $('#best-when').textContent = `${clockFmt.format(best.start)}–${clockFmt.format(best.end)}${day(best.start)}`;
-    const average = `about ${intFmt.format(Math.round(best.average))} gCO₂/kWh`;
+    const average = `about ${intFmt.format(Math.round(best.average))} grams of CO₂ per kWh`;
     $('#best-why').textContent = best.vsNow !== null && best.vsNow >= 0.05
         ? `Forecast ${average}, ${Math.round(best.vsNow * 100)}% cleaner than now: a good time to charge a car or run the washing machine or dishwasher.`
         : `Forecast ${average}. It won’t get much cleaner than now in the next 24 hours, so now is as good a time as any.`;
+    return best;
 }
 
 function rangeData() {
@@ -244,7 +255,7 @@ function renderIntensity() {
     if (latest && now - latest > 45 * 60000) markers.push({ time: now, label: `Now ${clockFmt.format(now)}`, side: 'right', kind: 'now' });
     const forecast = withForecast ? intensityForecast(state.forecast) : [];
     $('#intensity-sub').textContent = withForecast && forecast.length
-        ? 'Grams of CO₂ per kilowatt-hour, hourly, with the next 24 hours forecast and the range it is 80% likely to fall in.'
+        ? 'Grams of CO₂ per kilowatt-hour, hourly, with the next 24 hours forecast and its likely range (80% of outcomes should fall inside it).'
         : 'Grams of CO₂ per kilowatt-hour, hourly.';
     const lines = [{ label: 'Recorded', color: '--line-measured', points: measured }];
     const bands = [];
@@ -255,7 +266,7 @@ function renderIntensity() {
         legendLines.push({ label: 'Forecast', color: '--line-forecast' });
     }
     legend($('#intensity-legend'), legendLines, 'line');
-    if (forecast.length) $('#intensity-legend').append(...legendItems([{ label: '80% range', color: '--band' }], 'band'));
+    if (forecast.length) $('#intensity-legend').append(...legendItems([{ label: 'Likely range', color: '--band' }], 'band'));
     charts.push(lineChart(container, {
         series: lines, bands, markers, extendTo: now, valueText: g,
         ariaLabel: `Line chart of hourly carbon intensity over the last ${RANGES[state.range].label}${forecast.length ? ', with the next 24 hours forecast' : ''}`,
@@ -266,8 +277,8 @@ function renderIntensity() {
     tableView($('#intensity-table'), [
         { label: 'Time', value: r => formatTime(r.time) },
         { label: 'Type', value: r => r.kind },
-        { label: 'gCO₂/kWh', numeric: true, value: r => fmtNum(r.value) },
-        { label: '80% range', numeric: true, value: r => (r.low === undefined ? '' : `${fmtNum(r.low)}–${fmtNum(r.high)}`) },
+        { label: 'Grams per kWh', numeric: true, value: r => fmtNum(r.value) },
+        { label: 'Likely range (80%)', numeric: true, value: r => (r.low === undefined ? '' : `${fmtNum(r.low)}–${fmtNum(r.high)}`) },
     ], rows);
 }
 
@@ -342,7 +353,7 @@ function renderAccuracy() {
     }
     const table = document.createElement('table');
     const head = table.createTHead().insertRow();
-    const labels = [['Forecast', false], ['Checked', true], ['Model error', true], ['Yesterday’s value', true], ['Difference', true], ['In 80% range', true]];
+    const labels = [['Forecast', false], ['Checked', true], ['Average error', true], ['Copying yesterday', true], ['Difference', true], ['In 80% range', true]];
     for (const [label, numeric] of labels) {
         const th = document.createElement('th');
         th.scope = 'col';
@@ -420,7 +431,7 @@ function renderPipeline() {
             const latest = latestReading();
             const age = entry.freshness.age;
             const old = age === null ? '' : age < 1 ? `${Math.max(1, Math.round(age * 60))} minutes old` : `${Math.floor(age)} hour${Math.floor(age) === 1 ? '' : 's'} old`;
-            parts.push(latest ? `Latest reading ${clockFmt.format(latest)}, ${old}` : 'No readings yet');
+            parts.push(latest ? `Latest data from ${clockFmt.format(latest)}, ${old}` : 'No readings yet');
         }
         if (entry.run) {
             const changed = (num(entry.run.rows_inserted) || 0) + (num(entry.run.rows_updated) || 0);

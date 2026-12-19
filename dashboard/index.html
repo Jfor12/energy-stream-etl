@@ -49,12 +49,13 @@
   <section class="now" aria-labelledby="now-title">
     <h2 id="now-title" class="vh">Right now</h2>
     <div class="hero card">
-      <p class="hero__label">Carbon intensity · <span id="now-time">latest reading –</span></p>
+      <p class="hero__label">How much CO₂ each unit of electricity makes · <span id="now-time">latest data –</span></p>
       <div class="hero__row">
-        <p class="hero__value"><span id="now-value">–</span><span class="hero__unit">gCO₂/kWh</span></p>
-        <p class="hero__avg"><span class="hero__avg-label">30-day average</span> <strong id="now-average">–</strong> <span class="hero__avg-unit">gCO₂/kWh</span></p>
+        <p class="hero__value"><span id="now-value">–</span><span class="hero__unit">grams per kWh</span></p>
+        <p class="hero__avg"><span class="hero__avg-label">30-day average</span> <strong id="now-average">–</strong> <span class="hero__avg-unit">grams per kWh</span></p>
       </div>
       <p class="verdict" id="now-band" hidden></p>
+      <p class="advice" id="now-advice" hidden></p>
       <p class="compare" id="now-compare"></p>
       <p class="delta" id="now-delta"></p>
     </div>
@@ -119,13 +120,14 @@
   <div class="columns">
     <section class="card" aria-labelledby="accuracy-title">
       <h2 id="accuracy-title">How good is the forecast?</h2>
-      <p class="card__sub">Every three hours, a forecasting model (Chronos-Bolt) forecasts the next 24 hours. Its average error is compared with a simple forecast: repeating the value from 24 hours earlier.</p>
+      <p class="card__sub">In short: how close the forecasts on this page have come to what really happened.</p>
+      <p class="note">Every three hours, a forecasting model (Chronos-Bolt) forecasts the next 24 hours. Its average error is compared with a simple forecast: repeating the value from 24 hours earlier.</p>
       <p class="skill-summary" id="skill-summary"></p>
       <div class="accuracy" id="accuracy"></div>
     </section>
 
     <section class="card" aria-labelledby="pipeline-title">
-      <h2 id="pipeline-title">Pipeline</h2>
+      <h2 id="pipeline-title">Data updates</h2>
       <ul class="health" id="health"></ul>
       <details class="table-view" id="runs-table"><summary>Recent runs</summary><div class="table-wrap"></div></details>
     </section>

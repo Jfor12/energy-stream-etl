@@ -56,7 +56,7 @@ export function freshness(latestTime, lastRun, now) {
         return { state: 'failed', label: `No new data for ${hours(age)}`, message: `No new readings for ${hours(age)}: the collection job isn’t running.`, age };
     }
     if (age > FRESH_HOURS) {
-        return { state: 'delayed', label: 'Delayed', message: `The latest reading is ${hours(age)} old: the hourly collection job started late. The next run fills the gap.`, age };
+        return { state: 'delayed', label: 'Running late', message: `The latest data is ${hours(age)} old: the hourly update started late. The next one fills the gap.`, age };
     }
     return { state: 'fresh', label: 'Up to date', message: '', age };
 }
@@ -241,9 +241,40 @@ export function forecastStatus(run, now) {
     const hours = (now - new Date(run.run_timestamp)) / 3600000;
     if (run.status === 'failure') return { state: 'critical', label: 'Last run failed', run };
     if (hours > 24) return { state: 'critical', label: `No run for ${Math.floor(hours)} hours`, run };
-    if (hours > FORECAST_EVERY_HOURS * 1.5) return { state: 'warning', label: `Late: no run for ${Math.floor(hours)} hours`, run };
+    if (hours > FORECAST_EVERY_HOURS * 1.5) return { state: 'warning', label: `Running late: last forecast ${Math.floor(hours)} hours ago`, run };
     if (run.status === 'partial') return { state: 'warning', label: 'Last run finished with warnings', run };
     return { state: 'good', label: 'Running normally', run };
+}
+
+// How old the latest data is, in plain words: "20 minutes old", "about 4 hours old", "about 2 days old".
+export function dataAge(ageHours) {
+    if (ageHours === null || ageHours === undefined || !Number.isFinite(ageHours)) return '';
+    if (ageHours < 1) return `${Math.max(1, Math.round(ageHours * 60))} minutes old`;
+    if (ageHours < 48) { const h = Math.round(ageHours); return `about ${h} hour${h === 1 ? '' : 's'} old`; }
+    return `about ${Math.round(ageHours / 24)} days old`;
+}
+
+// The plain answer to "is now a good time to run the washing machine?", from the rating and the 30-day average
+// (19 Dec 2026, after a phone test). Yes when the rating is very low, low or moderate and the latest reading is
+// below the 30-day average (without an average, a very low or low rating alone). `best` is greenestWindow()'s
+// result or null. null when there is nothing to judge, or the data is too old to speak for "now".
+export function applianceAdvice(summary, best = null) {
+    if (!summary || !summary.band || summary.intensity === null) return null;
+    if (summary.ageHours > FAILED_HOURS) return null;
+    const key = summary.band.key;
+    const clean = summary.vsAverage === null
+        ? key === 'very low' || key === 'low'
+        : ['very low', 'low', 'moderate'].includes(key) && summary.vsAverage < 0;
+    if (clean) {
+        return { good: true, text: summary.vsAverage === null
+            ? 'Good time to run appliances: yes, the grid is running clean.'
+            : 'Good time to run appliances: yes, it’s cleaner than the 30-day average.' };
+    }
+    if (best && best.vsNow !== null && best.vsNow >= 0.05) {
+        return { good: false, text: 'Not the best time: wait for the greenest window below.' };
+    }
+    if (best) return { good: false, text: 'Not the cleanest time, but it won’t get much cleaner in the next 24 hours.' };
+    return { good: false, text: 'Not the best time: the grid is dirtier than usual right now.' };
 }
 
 // One plain sentence for the intensity forecast's skill, e.g. "The model's forecasts are about 21% closer

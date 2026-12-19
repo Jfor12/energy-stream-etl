@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createClient, summarise, toSeries, intensityForecast, pipelineStatus, skillRows, niceTicks, dayString, mixAverages, FUELS,
-    band, freshness, skillSummary, forecastStatus,
+    band, freshness, skillSummary, forecastStatus, applianceAdvice, dataAge,
 } from '../data.js';
 
 const hour = t => new Date(Date.UTC(2026, 8, 25, t)).toISOString();
@@ -141,7 +141,7 @@ test('one freshness rule: fresh, delayed, failed', () => {
     // The Pipeline card uses the same rule, so it can't say "Running normally" while the banner says delayed.
     const card = pipelineStatus([ok], now, at(5.5)).etl;
     assert.equal(card.state, 'warning');
-    assert.equal(card.label, 'Delayed');
+    assert.equal(card.label, 'Running late');
     assert.equal(pipelineStatus([ok], now, at(0.5)).etl.label, 'Up to date');
 });
 
@@ -167,7 +167,7 @@ test('the forecast, scheduled every 3 hours, is late after 4½ hours and failed 
     const now = new Date(Date.UTC(2026, 9, 31, 12));
     const run = (h, status = 'success') => ({ job: 'forecast', status, run_timestamp: new Date(now - h * 3600000).toISOString() });
     assert.equal(forecastStatus(run(3), now).state, 'good');
-    assert.equal(forecastStatus(run(6), now).label, 'Late: no run for 6 hours');
+    assert.equal(forecastStatus(run(6), now).label, 'Running late: last forecast 6 hours ago');
     assert.equal(forecastStatus(run(25), now).state, 'critical');
     assert.equal(forecastStatus(run(1, 'failure'), now).state, 'critical');
     assert.equal(forecastStatus(null, now).state, 'unknown');
@@ -187,4 +187,27 @@ test('greenestWindow finds the cleanest three consecutive forecast hours from no
     assert.equal(greenestWindow(forecast.slice(0, 3), now, 240), null, 'not enough future hours');
     const gappy = [hour(12), hour(14), hour(16)].map(time => ({ time, value: 100 }));
     assert.equal(greenestWindow(gappy, now, 240), null, 'only consecutive hours count');
+});
+
+test('the latest data\'s age reads in plain words', () => {
+    assert.equal(dataAge(0.3), '18 minutes old');
+    assert.equal(dataAge(4.2), 'about 4 hours old');
+    assert.equal(dataAge(1), 'about 1 hour old');
+    assert.equal(dataAge(60), 'about 3 days old');
+    assert.equal(dataAge(null), '');
+});
+
+test('the appliance answer: yes when rated moderate or better and below the 30-day average', () => {
+    const s = (key, vsAverage, extra = {}) => ({ intensity: 100, band: { key }, vsAverage, ageHours: 1, ...extra });
+    assert.equal(applianceAdvice(s('low', -20)).good, true);
+    assert.match(applianceAdvice(s('moderate', -5)).text, /^Good time to run appliances: yes/);
+    assert.equal(applianceAdvice(s('moderate', 10)).good, false, 'above average');
+    assert.equal(applianceAdvice(s('high', -10)).good, false, 'rated high');
+    assert.equal(applianceAdvice(s('low', null)).good, true, 'no average: the rating alone');
+    assert.equal(applianceAdvice(s('moderate', null)).good, false);
+    assert.match(applianceAdvice(s('high', 10), { vsNow: 0.3 }).text, /wait for the greenest window below/);
+    assert.match(applianceAdvice(s('high', 10), { vsNow: 0.01 }).text, /won’t get much cleaner/);
+    assert.match(applianceAdvice(s('high', 10), null).text, /dirtier than usual/);
+    assert.equal(applianceAdvice(s('low', -20, { ageHours: 13 })), null, 'too old to speak for now');
+    assert.equal(applianceAdvice(null), null);
 });
