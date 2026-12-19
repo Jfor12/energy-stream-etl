@@ -10,7 +10,9 @@ Behind it, an hourly Python pipeline on GitHub Actions collects carbon intensity
 
 The dashboard shows:
 
-- the latest carbon intensity (gCO₂/kWh), with the API's rating (very low to very high), compared first with the 30-day average and then with the same hour yesterday, with a plain answer to «is now a good time to run appliances?» (`applianceAdvice` in `dashboard/data.js`: yes when rated moderate or better and below the 30-day average);
+- a plain answer to «Is now a good time to use power?» at the top (`goodTimeNow` in `dashboard/data.js`): yes when the electricity is rated low or very low, «better to wait until…» when the forecast shows three hours at least 20% cleaner, otherwise an average time. When the latest reading is more than 2½ hours old it answers from the forecast for the current hour and says so, or says it can't tell;
+- a notice at the top whenever the readings or the forecast are late, naming the time the data is from;
+- the latest carbon intensity (grams of CO₂ per kWh), with the API's rating (very low to very high), compared first with the 30-day average and then with the same hour yesterday;
 - the greenest three hours in the next 24, from the latest forecast, and how much cleaner they are than now (a good time to charge a car or run the washing machine); hidden when the forecast is stale;
 - the generation mix at that hour: low carbon, with wind and solar shown as part of it, and gas;
 - intensity over 24 hours to 12 months, with the latest 24-hour forecast and its likely (80%) range, the latest reading and the current time marked;

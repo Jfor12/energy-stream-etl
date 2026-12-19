@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createClient, summarise, toSeries, intensityForecast, pipelineStatus, skillRows, niceTicks, dayString, mixAverages, FUELS,
-    band, freshness, skillSummary, forecastStatus, applianceAdvice, dataAge,
+    band, freshness, skillSummary, forecastStatus, dataAge,
 } from '../data.js';
 
 const hour = t => new Date(Date.UTC(2026, 8, 25, t)).toISOString();
@@ -197,17 +197,38 @@ test('the latest data\'s age reads in plain words', () => {
     assert.equal(dataAge(null), '');
 });
 
-test('the appliance answer: yes when rated moderate or better and below the 30-day average', () => {
-    const s = (key, vsAverage, extra = {}) => ({ intensity: 100, band: { key }, vsAverage, ageHours: 1, ...extra });
-    assert.equal(applianceAdvice(s('low', -20)).good, true);
-    assert.match(applianceAdvice(s('moderate', -5)).text, /^Good time to run appliances: yes/);
-    assert.equal(applianceAdvice(s('moderate', 10)).good, false, 'above average');
-    assert.equal(applianceAdvice(s('high', -10)).good, false, 'rated high');
-    assert.equal(applianceAdvice(s('low', null)).good, true, 'no average: the rating alone');
-    assert.equal(applianceAdvice(s('moderate', null)).good, false);
-    assert.match(applianceAdvice(s('high', 10), { vsNow: 0.3 }).text, /wait for the greenest window below/);
-    assert.match(applianceAdvice(s('high', 10), { vsNow: 0.01 }).text, /won’t get much cleaner/);
-    assert.match(applianceAdvice(s('high', 10), null).text, /dirtier than usual/);
-    assert.equal(applianceAdvice(s('low', -20, { ageHours: 13 })), null, 'too old to speak for now');
-    assert.equal(applianceAdvice(null), null);
+test('goodTimeNow answers in plain words, and falls back to the forecast when the reading is old', async () => {
+    const { goodTimeNow } = await import('../data.js');
+    const now = new Date('2026-12-19T15:20:00Z');
+    const hour = h => new Date(Date.UTC(2026, 11, 19, h));
+    const clock = date => date.toISOString().slice(11, 16);
+    const series = values => Object.entries(values).map(([h, value]) => ({ time: hour(Number(h)), value }));
+    const flat = series({ 15: 100, 16: 105, 17: 110, 18: 104, 19: 100, 20: 98 });
+    const dip = series({ 15: 200, 16: 190, 17: 180, 18: 90, 19: 80, 20: 85, 21: 150 });
+
+    const clean = goodTimeNow({ intensity: 60, ageHours: 1, forecast: flat, now, clock });
+    assert.equal(clean.verdict, 'yes');
+    assert.match(clean.headline, /^Yes/);
+
+    const average = goodTimeNow({ intensity: 104, ageHours: 1, forecast: flat, now, clock });
+    assert.equal(average.verdict, 'ok');
+    assert.equal(average.basis, 'reading');
+
+    const wait = goodTimeNow({ intensity: 200, ageHours: 1, forecast: dip, now, clock });
+    assert.equal(wait.verdict, 'wait');
+    assert.match(wait.headline, /18:00/);
+    assert.match(wait.detail, /18:00–21:00/);
+
+    // A reading four hours old isn't "now": the forecast for the current hour is used, and the answer says so.
+    const stale = goodTimeNow({ intensity: 60, ageHours: 4.3, forecast: dip, now, clock });
+    assert.equal(stale.basis, 'forecast');
+    assert.equal(stale.value, 200);
+    assert.equal(stale.verdict, 'wait');
+    assert.match(stale.detail, /uses the forecast/);
+
+    // Old reading and no forecast for this hour: no guess.
+    const unknown = goodTimeNow({ intensity: 60, ageHours: 4.3, forecast: series({ 9: 100, 10: 100 }), now, clock });
+    assert.equal(unknown.verdict, 'unknown');
+    // The API's own rating wins over the bands for a fresh reading.
+    assert.equal(goodTimeNow({ intensity: 95, index: 'low', ageHours: 1, forecast: flat, now, clock }).verdict, 'yes');
 });
