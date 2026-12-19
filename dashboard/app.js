@@ -451,7 +451,7 @@ function renderPipeline() {
             const changed = (num(entry.run.rows_inserted) || 0) + (num(entry.run.rows_updated) || 0);
             parts.push(`last updated ${timeAgo(new Date(entry.run.run_timestamp), now)}, ${intFmt.format(changed)} ${title === 'Forecast' ? 'forecasts stored' : 'hours added or updated'}`);
         }
-        if (title === 'Forecast') parts.push('scheduled every 3 hours, though GitHub often starts it late');
+        if (title === 'Forecast') parts.push('runs every 3 hours');
         detail.textContent = parts.join(' · ').replace(/^l/, 'L');
         li.append(icon, heading, detail);
         list.append(li);

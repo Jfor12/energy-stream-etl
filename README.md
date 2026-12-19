@@ -45,7 +45,7 @@ Every run re-reads the previous 24 hours, so a run GitHub delays or skips leaves
 
 Backfills (`--days`) save each day as soon as it is fetched, in a single database round trip. If the API keeps failing on one day, that day is skipped and listed in `etl_runs`, and the run shows red. Everything else is kept, and a rerun fills in the gap.
 
-**Forecasting** (`forecast.py`, every 3 hours). GitHub often starts scheduled runs hours late, so the forecast job runs the collection first rather than relying on the hourly run. Working from the latest complete hour, it:
+**Forecasting** (`forecast.py`, every 3 hours). Since 19 December 2026 a Cloudflare cron trigger on the portfolio site's Worker starts both jobs on time (collection at ten past each hour, the forecast every 3 hours at :40), because GitHub's own timer, kept as the fallback, often starts scheduled runs hours late. The forecast job still runs the collection first rather than relying on the hourly run. Working from the latest complete hour, it:
 
 - takes the last 14 days of carbon intensity and the wind, solar, gas and nuclear shares;
 - forecasts the next 24 hours of each with [`amazon/chronos-bolt-small`](https://huggingface.co/amazon/chronos-bolt-small), a pretrained time-series model that runs on the Actions CPU;
