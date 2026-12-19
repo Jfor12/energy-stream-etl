@@ -87,7 +87,7 @@ All schema changes live in `sql/schema.sql`. They are idempotent, applied at the
 | `sql/views.sql` | Forecast evaluation views |
 | `sql/public_api.sql` | The `dashboard_*` views and what the public key may read |
 | `sql/retired_views.sql` | Views the dashboard no longer uses |
-| `dashboard/` | The dashboard: `index.html`, `styles.css`, `app.js` (page), `charts.js`, `data.js` (data and freshness rules), `config.js` |
+| `dashboard/` | The dashboard: `index.html`, `styles.css`, `app.js` (page), `charts.js`, `data.js` (data and freshness rules), `config.js`, `og-image.png` (the picture shown when the link is shared) |
 | `tests/`, `dashboard/tests/` | Python tests (pytest) and dashboard unit tests (Node) |
 | `.github/workflows/` | `etl.yml` (hourly), `forecast.yml` (every 3 hours), `keepalive.yml`, `pages.yml` (dashboard), `ci.yml` (tests) |
 
