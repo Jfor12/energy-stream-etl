@@ -13,7 +13,7 @@ TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
 # The live database as it was before this version (tables, indexes and the
 # Looker-era views, as exported from Supabase), so the tests prove the schema
-# upgrade, and the retirement of those views, work on it.
+# upgrade works on it.
 LEGACY_SCHEMA = """
 DO $$ BEGIN
     -- Supabase's API roles, so the permission rules in sql/public_api.sql run.
