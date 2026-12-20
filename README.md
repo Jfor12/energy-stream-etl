@@ -51,7 +51,7 @@ Backfills (`--days`) save each day as soon as it is fetched, in a single databas
 - forecasts the next 24 hours of each with [`amazon/chronos-bolt-small`](https://huggingface.co/amazon/chronos-bolt-small), a pretrained time-series model that runs on the Actions CPU;
 - stores the median as `predicted_value`, and the 10th and 90th percentiles as `predicted_low` and `predicted_high` (an 80% prediction interval).
 
-It refuses to forecast from stale or thin history rather than store a bad forecast.
+It refuses to forecast from stale or thin history rather than store a bad forecast. When the history is stale only because the Carbon Intensity API itself has published nothing newer, the run is skipped with a warning instead of failing, for up to three days; after that it fails again so a long outage is still noticed.
 
 **Evaluation** (`sql/views.sql`). `forecast_accuracy` lines each forecast up with the actual value and with a naive baseline, the value 24 hours earlier, which is hard to beat for a daily-cycle series. `forecast_skill` summarises each metric: mean absolute error for the model and the baseline, skill (above 0 means the model beats the baseline), and how often the actual value fell inside the 80% interval.
 
