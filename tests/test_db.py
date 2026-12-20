@@ -158,12 +158,37 @@ class TestForecast:
         assert len(series) == forecast.CONTEXT_HOURS and series[-1] == 100.0
         assert all(v != v for v in series[-8:-5])  # the gap is NaN
 
-    def test_refuses_stale_or_thin_history(self, db, now):
+    def test_refuses_stale_or_thin_history(self, db, now, monkeypatch):
         fill_history(db, now, hours=50)
         assert forecast.run(TEST_DATABASE_URL, now=now, pipeline=FakeModel(), model_id="fake") == 1
         assert "need at least 72" in runs(db)[-1][-1]
-        assert forecast.run(TEST_DATABASE_URL, now=now + timedelta(hours=5), pipeline=FakeModel(), model_id="fake") == 1
+        # The API has newer hours than the database: the ETL is broken, so it fails.
+        later = now + timedelta(hours=5)
+        monkeypatch.setattr(etl_job, "get_json", fake_api(later.replace(minute=0)))
+        assert forecast.run(TEST_DATABASE_URL, now=later, pipeline=FakeModel(), model_id="fake") == 1
         assert "is the ETL running?" in runs(db)[-1][-1]
+
+    def test_skips_with_a_warning_while_the_api_publishes_nothing_new(self, db, now, monkeypatch, capsys):
+        origin = fill_history(db, now)
+        later = now + timedelta(hours=20)
+        # The API stopped after the database's latest hour.
+        monkeypatch.setattr(etl_job, "get_json", fake_api(origin + timedelta(hours=1), hours=6))
+        assert forecast.run(TEST_DATABASE_URL, now=later, pipeline=FakeModel(), model_id="fake") == 0
+        job, status, *_, message = runs(db)[-1]
+        assert (job, status) == ("forecast", "partial") and "published nothing newer" in message
+        assert "::warning title=Forecast skipped::" in capsys.readouterr().out
+        assert db.execute("SELECT COUNT(*) FROM grid_predictions").fetchone()[0] == 0
+
+        # The API is unreachable: also skipped.
+        def down(path):
+            raise etl_job.requests.HTTPError("503 Server Error")
+        monkeypatch.setattr(etl_job, "get_json", down)
+        monkeypatch.setattr(etl_job.time, "sleep", lambda s: None)
+        assert forecast.run(TEST_DATABASE_URL, now=later, pipeline=FakeModel(), model_id="fake") == 0
+
+        # After three days it fails again, so an API that has stopped for good is noticed.
+        assert forecast.run(TEST_DATABASE_URL, now=now + timedelta(days=3, hours=1), pipeline=FakeModel(), model_id="fake") == 1
+        assert runs(db)[-1][1] == "failure"
 
     def test_accuracy_views_score_forecasts_against_a_naive_baseline(self, db, now):
         origin = fill_history(db, now)

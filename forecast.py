@@ -13,7 +13,9 @@ import traceback
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
-from etl_job import connect, ensure_schema, log_run, log_failure
+import requests
+
+from etl_job import build_hourly_rows, connect, ensure_schema, fetch_day, log_run, log_failure
 
 logger = logging.getLogger("grid_forecast")
 
@@ -22,6 +24,10 @@ HORIZON = 24  # hours ahead
 CONTEXT_HOURS = 14 * 24  # history the model sees
 MIN_POINTS = 72  # refuse to forecast from less than three days of data
 MAX_STALENESS = timedelta(hours=3)  # the ETL has stalled if the latest hour is older
+# When the Carbon Intensity API itself has published nothing newer, the run is skipped with a
+# warning instead of failing (and emailing) every three hours. Past this, it fails again, once
+# a run, so a source that has stopped for good is still noticed.
+MAX_SOURCE_OUTAGE = timedelta(days=3)
 QUANTILES = (0.1, 0.5, 0.9)  # low, median, high: an 80% prediction interval
 
 # Forecast name (as stored in grid_predictions.fuel_type) -> grid_telemetry column.
@@ -56,6 +62,25 @@ def load_history(conn, now: datetime) -> List[tuple]:
         return cur.fetchall()
 
 
+class StaleHistory(RuntimeError):
+    def __init__(self, origin: datetime):
+        self.origin = origin
+        super().__init__(f"The latest complete hour is {origin:%Y-%m-%d %H:%M} UTC; is the ETL running?")
+
+
+def source_latest_hour(now: datetime) -> Optional[datetime]:
+    """The latest complete hour the Carbon Intensity API has published in the
+    24 hours before now, or None when it has none or can't be reached."""
+    end = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    try:
+        intensity, generation, _ = fetch_day(end)
+    except (RuntimeError, requests.RequestException) as e:
+        logger.warning(f"Could not read the latest hours from the Carbon Intensity API: {e}")
+        return None
+    complete = [row["timestamp"] for row in build_hourly_rows(intensity, generation) if row["half_hours"] == 2]
+    return max(complete, default=None)
+
+
 def build_contexts(rows: List[tuple], now: datetime) -> tuple:
     """Turn rows into one regular hourly series per metric ending at the latest
     complete hour (the forecast origin). Missing hours become NaN, which the
@@ -65,7 +90,7 @@ def build_contexts(rows: List[tuple], now: datetime) -> tuple:
     by_hour = {row[0].astimezone(timezone.utc): row[1:] for row in rows}
     origin = max(by_hour)
     if now - origin > MAX_STALENESS:
-        raise RuntimeError(f"The latest complete hour is {origin:%Y-%m-%d %H:%M} UTC; is the ETL running?")
+        raise StaleHistory(origin)
 
     hours = [origin - timedelta(hours=CONTEXT_HOURS - 1 - i) for i in range(CONTEXT_HOURS)]
     contexts = {}
@@ -143,6 +168,19 @@ def already_forecast(conn, model_id: str, origin: datetime) -> bool:
         return cur.fetchone() is not None
 
 
+def source_is_behind(origin: datetime, now: datetime) -> bool:
+    """True when the data is stale because the API itself has nothing newer
+    (and not for longer than MAX_SOURCE_OUTAGE), rather than because the ETL broke."""
+    if now - origin > MAX_SOURCE_OUTAGE:
+        return False
+    latest = source_latest_hour(now)
+    if latest is not None and latest > origin:
+        logger.error(f"The API has complete hours up to {latest:%Y-%m-%d %H:%M} UTC, but the database stops at "
+                     f"{origin:%Y-%m-%d %H:%M} UTC")
+        return False
+    return True
+
+
 def run(db_url: Optional[str], dry_run: bool = False, now: Optional[datetime] = None, pipeline=None, model_id: str = MODEL_ID) -> int:
     """Returns a process exit code: 0 on success, 1 on failure."""
     start = time.time()
@@ -153,7 +191,19 @@ def run(db_url: Optional[str], dry_run: bool = False, now: Optional[datetime] = 
     try:
         with connect(db_url) as conn:
             ensure_schema(conn)
-            origin, contexts = build_contexts(load_history(conn, now), now)
+            try:
+                origin, contexts = build_contexts(load_history(conn, now), now)
+            except StaleHistory as e:
+                if not source_is_behind(e.origin, now):
+                    raise
+                message = (f"Skipped: the Carbon Intensity API has published nothing newer than "
+                           f"{e.origin:%Y-%m-%d %H:%M} UTC, so there is nothing new to forecast from. "
+                           f"The forecast resumes by itself once it publishes again.")
+                logger.warning(message)
+                print(f"::warning title=Forecast skipped::{message}", flush=True)  # shown on the GitHub run page
+                if not dry_run:
+                    log_run(conn, "forecast", "partial", int((time.time() - start) * 1000), error_message=message)
+                return 0
             if already_forecast(conn, model_id, origin):
                 logger.info(f"Already forecast from {origin:%Y-%m-%d %H:%M} UTC with {model_id}; nothing to do")
                 return 0
