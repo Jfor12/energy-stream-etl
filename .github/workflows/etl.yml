@@ -20,7 +20,8 @@ concurrency:
 jobs:
   etl:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # An hourly run takes about a minute; only a hand-started backfill of several days gets the full hour.
+    timeout-minutes: ${{ (inputs.days || '1') == '1' && 15 || 60 }}
     steps:
       - uses: actions/checkout@v5
 
