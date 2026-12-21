@@ -6,9 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  # A newer push to the same branch or pull request cancels the older, now useless run.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16
@@ -32,6 +38,7 @@ jobs:
 
   dashboard:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -44,6 +51,7 @@ jobs:
   live-api:
     # Checks the real Carbon Intensity API still returns what the ETL expects.
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -57,6 +65,7 @@ jobs:
   forecast-model:
     # Checks the Chronos model downloads and forecasts, without a database.
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
