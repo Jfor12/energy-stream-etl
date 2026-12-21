@@ -41,9 +41,9 @@ flowchart LR
 - validates every half-hour reading: readings with a malformed time window, a value out of range, or a mix that doesn't add up to about 100% are rejected and counted;
 - stores one row per hour, the average of that hour's two readings.
 
-Every run re-reads the previous 24 hours, so a run GitHub delays or skips leaves no gap, and an hour stored from a forecast is updated when the measured value is published. Reruns are safe: rows are upserted on a unique hour, and a row is never replaced by one built from fewer readings.
+Every run re-reads the previous 24 hours, so a run GitHub delays or skips leaves no gap, and an hour stored from a forecast is updated when the measured value is published. When the latest stored hour is older than that, the run reloads as many days as the gap needs (up to seven), so a longer outage fills itself in too. Reruns are safe: rows are upserted on a unique hour, and a row is never replaced by one built from fewer readings.
 
-Backfills (`--days`) save each day as soon as it is fetched, in a single database round trip. If the API keeps failing on one day, that day is skipped and listed in `etl_runs`, and the run shows red. Everything else is kept, and a rerun fills in the gap.
+Backfills (`--days`) save each day as soon as it is fetched, in a single database round trip. If the API keeps failing on one day, that day is skipped and listed in `etl_runs`, and the run shows red. Everything else is kept, and a rerun fills in the gap. When the API answers but has published nothing at all for the whole period (an outage at the source), the run shows a warning instead of red for up to three days after the latest stored hour, then red again.
 
 **Forecasting** (`forecast.py`, every 3 hours). Since 19 December 2026 a Cloudflare cron trigger on the portfolio site's Worker starts both jobs on time (collection at ten past each hour, the forecast every 3 hours at :40), because GitHub's own timer, kept as the fallback, often starts scheduled runs hours late. The forecast job still runs the collection first rather than relying on the hourly run. Working from the latest complete hour, it:
 

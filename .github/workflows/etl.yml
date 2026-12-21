@@ -2,7 +2,7 @@ name: Grid ETL Pipeline
 
 on:
   schedule:
-    - cron: '7 * * * *'  # hourly; each run re-reads the last 24 hours, so delayed or skipped runs leave no gaps
+    - cron: '7 * * * *'  # hourly; each run re-reads the last 24 hours (more after a gap), so delayed or skipped runs leave no gaps
   workflow_dispatch:
     inputs:
       days:

@@ -8,6 +8,7 @@ and forecast values are replaced by measured ones once they are published.
 import argparse
 import functools
 import logging
+import math
 import os
 import sys
 import time
@@ -28,6 +29,10 @@ except ImportError:
 logger = logging.getLogger("grid_etl")
 
 API_URL = "https://api.carbonintensity.org.uk"
+# When the API publishes nothing at all, a run is a warning rather than a failure for this long after the
+# latest stored hour, so an outage doesn't send a failure email every hour; after it, runs fail again.
+SOURCE_OUTAGE_GRACE = timedelta(days=3)
+MAX_CATCH_UP_DAYS = 7  # a run after a gap reloads up to this many days, so the gap fills by itself
 FUELS = ("gas", "coal", "nuclear", "wind", "solar", "hydro", "biomass", "imports", "other")
 HALF_HOUR = timedelta(minutes=30)
 # The API's intensity index, lowest to highest. Its bands move each year as the grid gets cleaner.
@@ -192,6 +197,10 @@ def hour_index(levels) -> Optional[str]:
     return INDEX_LEVELS[max(known)] if known else None
 
 
+class NoData(RuntimeError):
+    """The API answered, but had nothing usable for the period."""
+
+
 def fetch_day(end: datetime) -> tuple:
     """Fetch and validate the 24 hours before `end`.
     Returns ({start: intensity}, {start: mix}, [rejection reasons])."""
@@ -199,7 +208,7 @@ def fetch_day(end: datetime) -> tuple:
     intensity, rejected_i = parse_entries(get_json(f"/intensity/{since}/pt24h").get("data"), validate_intensity_entry)
     generation, rejected_g = parse_entries(get_json(f"/generation/{since}/pt24h").get("data"), validate_generation_entry)
     if not intensity or not generation:
-        raise RuntimeError(f"The API returned no usable data for the 24 hours before {since}")
+        raise NoData(f"The API returned no usable data for the 24 hours before {since}")
     return intensity, generation, rejected_i + rejected_g
 
 
@@ -305,27 +314,37 @@ def run_pipeline(db_url: Optional[str], days: int = 1, dry_run: bool = False, no
         logger.error("DATABASE_URL is not set")
         return 1
 
-    logger.info(f"=== Grid ETL: {days} day(s) up to {api_time(end)}{' (dry run)' if dry_run else ''} ===")
     schema_problems = []
+    stored_until = None
     if not dry_run:
         try:
             with connect(db_url) as conn:
                 schema_problems = ensure_schema(conn)
+                stored_until = latest_complete_hour(conn)
         except Exception:
             logger.exception("Preparing the database failed")
             log_failure(db_url, "etl", elapsed_ms(), traceback.format_exc())
             return 1
+        # After a gap (an API outage, or runs that didn't happen), reload enough days to fill it.
+        if stored_until is not None and end - stored_until > timedelta(days=days):
+            catch_up = min(math.ceil((end - stored_until) / timedelta(days=1)), MAX_CATCH_UP_DAYS)
+            if catch_up > days:
+                logger.info(f"The latest stored hour is {api_time(stored_until)}; loading {catch_up} days to fill the gap")
+                days = catch_up
+    logger.info(f"=== Grid ETL: {days} day(s) up to {api_time(end)}{' (dry run)' if dry_run else ''} ===")
 
     # Each day is fetched and saved on its own, so a long backfill keeps what
     # it has loaded, and a day the API keeps failing on is skipped (and
     # reported) instead of losing the whole run. A rerun fills it in.
     rows_built = inserted = updated = 0
     rejected, skipped, latest = [], [], []
+    no_data = 0
     for day in range(days):
         day_end = end - timedelta(days=day)
         try:
             intensity, generation, day_rejected = fetch_day(day_end)
         except Exception as e:
+            no_data += isinstance(e, NoData)
             logger.error(f"Skipped the 24 hours before {api_time(day_end)}: {e}")
             skipped.append(f"{api_time(day_end)}: {e}")
             continue
@@ -353,6 +372,15 @@ def run_pipeline(db_url: Optional[str], days: int = 1, dry_run: bool = False, no
     logger.info(f"{rows_built} hourly rows built, {len(rejected)} half-hour readings rejected, "
                 f"{len(skipped)} of {days} day(s) skipped")
     status = "failure" if len(skipped) == days else "partial" if skipped or rejected or schema_problems else "success"
+    # The API is up but has published nothing for the whole period: an outage at the source, which only
+    # waiting fixes. Warn instead of failing, for SOURCE_OUTAGE_GRACE after the latest stored hour.
+    source_outage = (no_data == days and stored_until is not None and now - stored_until <= SOURCE_OUTAGE_GRACE)
+    if source_outage:
+        status = "partial"
+        message = (f"The Carbon Intensity API has published nothing since {api_time(stored_until + timedelta(hours=1))}; "
+                   f"the missing hours load by themselves once it publishes again.")
+        logger.warning(message)
+        print(f"::warning title=No new grid data::{message}", flush=True)  # shown on the GitHub run page
 
     if dry_run:
         for row in latest:
@@ -370,7 +398,15 @@ def run_pipeline(db_url: Optional[str], days: int = 1, dry_run: bool = False, no
                 f"{rows_built - inserted - updated} unchanged")
     # Skipped days and view problems turn the run red so they get noticed;
     # what loaded is kept.
-    return 1 if skipped or schema_problems else 0
+    return 1 if (skipped and not source_outage) or schema_problems else 0
+
+
+def latest_complete_hour(conn) -> Optional[datetime]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT MAX(timestamp) FROM grid_telemetry "
+                    "WHERE EXTRACT(MINUTE FROM timestamp) = 0 AND (half_hours IS NULL OR half_hours = 2)")
+        latest = cur.fetchone()[0]
+    return latest.astimezone(timezone.utc) if latest else None
 
 
 def log_failure(db_url, job, execution_time_ms, error):

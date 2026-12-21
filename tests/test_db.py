@@ -233,6 +233,28 @@ class TestBackfillResilience:
         assert etl_job.run_pipeline(TEST_DATABASE_URL, days=2, now=now) == 1
         assert runs(db)[-1][1] == "failure" and telemetry(db) == []
 
+    def test_an_api_with_nothing_published_is_a_warning_for_three_days(self, db, now, monkeypatch, capsys):
+        monkeypatch.setattr(etl_job, "get_json", fake_api(now.replace(minute=0)))
+        assert etl_job.run_pipeline(TEST_DATABASE_URL, now=now) == 0
+        monkeypatch.setattr(etl_job, "get_json", lambda path: {"data": []})
+        monkeypatch.setattr(etl_job.time, "sleep", lambda s: None)
+        later = now + timedelta(hours=30)
+        assert etl_job.run_pipeline(TEST_DATABASE_URL, now=later) == 0
+        assert runs(db)[-1][1] == "partial"
+        assert "::warning title=No new grid data::" in capsys.readouterr().out
+        assert etl_job.run_pipeline(TEST_DATABASE_URL, now=now + timedelta(days=3, hours=2)) == 1
+        assert runs(db)[-1][1] == "failure"
+
+    def test_a_gap_is_filled_by_the_next_run(self, db, now, monkeypatch):
+        api = lambda path: fake_api(etl_job._parse_iso8601(path.split("/")[2]))(path)
+        monkeypatch.setattr(etl_job, "get_json", api)
+        monkeypatch.setattr(etl_job.time, "sleep", lambda s: None)
+        assert etl_job.run_pipeline(TEST_DATABASE_URL, now=now) == 0
+        # Nothing ran (or the API published nothing) for two and a half days; one ordinary run fills the gap.
+        assert etl_job.run_pipeline(TEST_DATABASE_URL, now=now + timedelta(hours=60)) == 0
+        hours = [row[0] for row in telemetry(db)]
+        assert len(hours) == 24 + 60 and all(b - a == timedelta(hours=1) for a, b in zip(hours, hours[1:]))
+
     def test_rows_are_written_in_batches(self, db, now, monkeypatch):
         monkeypatch.setattr(etl_job, "UPSERT_BATCH", 5)
         monkeypatch.setattr(etl_job, "get_json", fake_api(now.replace(minute=0)))

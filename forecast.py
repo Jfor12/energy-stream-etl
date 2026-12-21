@@ -15,7 +15,7 @@ from typing import Dict, List, Optional
 
 import requests
 
-from etl_job import build_hourly_rows, connect, ensure_schema, fetch_day, log_run, log_failure
+from etl_job import SOURCE_OUTAGE_GRACE, build_hourly_rows, connect, ensure_schema, fetch_day, log_run, log_failure
 
 logger = logging.getLogger("grid_forecast")
 
@@ -27,7 +27,7 @@ MAX_STALENESS = timedelta(hours=3)  # the ETL has stalled if the latest hour is 
 # When the Carbon Intensity API itself has published nothing newer, the run is skipped with a
 # warning instead of failing (and emailing) every three hours. Past this, it fails again, once
 # a run, so a source that has stopped for good is still noticed.
-MAX_SOURCE_OUTAGE = timedelta(days=3)
+MAX_SOURCE_OUTAGE = SOURCE_OUTAGE_GRACE
 QUANTILES = (0.1, 0.5, 0.9)  # low, median, high: an 80% prediction interval
 
 # Forecast name (as stored in grid_predictions.fuel_type) -> grid_telemetry column.
