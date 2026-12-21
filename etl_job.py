@@ -338,7 +338,7 @@ def run_pipeline(db_url: Optional[str], days: int = 1, dry_run: bool = False, no
     # reported) instead of losing the whole run. A rerun fills it in.
     rows_built = inserted = updated = 0
     rejected, skipped, latest = [], [], []
-    no_data = 0
+    no_data, newest = 0, None
     for day in range(days):
         day_end = end - timedelta(days=day)
         try:
@@ -350,6 +350,7 @@ def run_pipeline(db_url: Optional[str], days: int = 1, dry_run: bool = False, no
             continue
         rows = build_hourly_rows(intensity, generation)
         rows_built += len(rows)
+        newest = max([row["timestamp"] for row in rows if row["half_hours"] == 2] + ([newest] if newest else []), default=None)
         rejected += day_rejected
         latest = latest or rows[-3:]
         if not dry_run:
@@ -372,9 +373,11 @@ def run_pipeline(db_url: Optional[str], days: int = 1, dry_run: bool = False, no
     logger.info(f"{rows_built} hourly rows built, {len(rejected)} half-hour readings rejected, "
                 f"{len(skipped)} of {days} day(s) skipped")
     status = "failure" if len(skipped) == days else "partial" if skipped or rejected or schema_problems else "success"
-    # The API is up but has published nothing for the whole period: an outage at the source, which only
-    # waiting fixes. Warn instead of failing, for SOURCE_OUTAGE_GRACE after the latest stored hour.
-    source_outage = (no_data == days and stored_until is not None and now - stored_until <= SOURCE_OUTAGE_GRACE)
+    # The API is up but has published nothing after the latest stored hour (every skipped day came back
+    # empty, and any day that loaded only re-read stored hours, as a catch-up run does): an outage at the
+    # source, which only waiting fixes. Warn instead of failing, for SOURCE_OUTAGE_GRACE after that hour.
+    source_outage = (skipped and no_data == len(skipped) and stored_until is not None
+                     and (newest is None or newest <= stored_until) and now - stored_until <= SOURCE_OUTAGE_GRACE)
     if source_outage:
         status = "partial"
         message = (f"The Carbon Intensity API has published nothing since {api_time(stored_until + timedelta(hours=1))}; "
