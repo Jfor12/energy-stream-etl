@@ -49,12 +49,18 @@ jobs:
         run: node --test tests/*.test.mjs
 
   browser:
-    # The page as a visitor uses it, in Chromium, at a phone and a computer size. The database is a
+    # The page as a visitor uses it, in Chromium and in Safari's engine (WebKit), at a phone and a computer size. The database is a
     # stand-in with made-up readings.
+    name: browser (${{ matrix.browser }})
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       PLAYWRIGHT_VERSION: '1.63.0'
+      TEST_BROWSER: ${{ matrix.browser }}
     defaults:
       run:
         working-directory: dashboard
@@ -67,7 +73,7 @@ jobs:
         timeout-minutes: 5
         run: |
           npm install --no-save --no-package-lock --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
-          npx playwright install --with-deps --only-shell chromium
+          npx playwright install --with-deps --only-shell "$TEST_BROWSER"
       - run: npm run test:browser
 
   live-api:

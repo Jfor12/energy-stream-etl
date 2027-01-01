@@ -1,5 +1,5 @@
-// Shared set-up for the browser tests: serves the page from this folder, opens it in Chromium at a phone and a
-// computer size, and fails a test on any script error, missing file or sideways scrolling.
+// Shared set-up for the browser tests: serves the page from this folder, opens it in Chromium (or Safari's engine, with
+// TEST_BROWSER=webkit) at a phone and a computer size, and fails a test on any script error, missing file or sideways scrolling.
 // Nothing leaves the computer: requests to other sites are blocked unless a test answers them itself.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const engine = require('playwright')[process.env.TEST_BROWSER || 'chromium'];
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 export const SIZES = {
@@ -26,7 +26,7 @@ export async function serve(root) {
     } catch { response.writeHead(404).end(); }
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   after(async () => { await browser.close(); server.close(); });
   return { browser, origin: `http://127.0.0.1:${server.address().port}` };
 }

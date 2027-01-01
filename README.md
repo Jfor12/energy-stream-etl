@@ -118,8 +118,9 @@ python -m pytest                          # unit tests
 TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:5432/test?sslmode=disable' python -m pytest
 
 cd dashboard && node --test tests/*.test.mjs   # dashboard unit tests
-npm install --no-save playwright@1.63.0 && npx playwright install chromium   # once, for the next one
+npm install --no-save playwright@1.63.0 && npx playwright install chromium webkit   # once, for the next one
 npm run test:browser                           # the dashboard as a visitor uses it, on a phone and a computer size
+TEST_BROWSER=webkit npm run test:browser       # the same in Safari's engine
 ```
 
 With `TEST_DATABASE_URL` set, the database tests run against a real Postgres. They start from the tables as they were before the current schema, and cover the upgrade, the upserts, failure logging, backfilling, forecasting and the accuracy views.
