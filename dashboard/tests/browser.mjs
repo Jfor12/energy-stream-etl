@@ -144,6 +144,7 @@ journey('every chart has a table with the same figures', async ({ page }) => {
   await page.locator('#mix-table summary').click();
   assert.match(await page.locator('#mix-table tbody tr').first().innerText(), /25\.0%/);
   await page.locator('#runs-table summary').click();
+  await page.locator('#runs-table tbody tr').first().waitFor(); // the table is filled when it opens
   assert.match(await text(page, '#runs-table'), /Collection\s+Success\s+24\s+4\.2[\s\S]*Forecast\s+Success\s+120\s+61\.0/);
   await noSidewaysScroll(page);
 });
