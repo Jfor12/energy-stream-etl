@@ -131,7 +131,7 @@ journey('the charts are redrawn when the window changes size', async ({ page }) 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.waitForFunction(was => document.querySelector('#mix-chart svg').getBoundingClientRect().width < was, before);
   await noSidewaysScroll(page);
-});
+}, { allow: [/ResizeObserver loop/] }); // a harmless browser notice: the chart drew itself again while being measured
 
 journey('every chart has a table with the same figures', async ({ page }) => {
   await open(page);
