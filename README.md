@@ -89,7 +89,7 @@ All schema changes live in `sql/schema.sql`. They are idempotent, applied at the
 | `sql/views.sql` | Forecast evaluation views |
 | `sql/public_api.sql` | The `dashboard_*` views and what the public key may read |
 | `dashboard/` | The dashboard: `index.html`, `styles.css`, `app.js` (page), `charts.js`, `data.js` (data and freshness rules), `config.js`, `og-image.png` (the picture shown when the link is shared) |
-| `tests/`, `dashboard/tests/` | Python tests (pytest) and dashboard unit tests (Node) |
+| `tests/`, `dashboard/tests/` | Python tests (pytest) and dashboard unit and browser tests (Node) |
 | `.github/workflows/` | `etl.yml` (hourly), `forecast.yml` (every 3 hours), `keepalive.yml`, `pages.yml` (dashboard), `ci.yml` (tests) |
 
 ## Running it locally
@@ -118,6 +118,9 @@ python -m pytest                          # unit tests
 TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:5432/test?sslmode=disable' python -m pytest
 
 cd dashboard && node --test tests/*.test.mjs   # dashboard unit tests
+npm install --no-save playwright@1.63.0 && npx playwright install chromium webkit   # once, for the next one
+npm run test:browser                           # the dashboard as a visitor uses it, on a phone and a computer size
+TEST_BROWSER=webkit npm run test:browser       # the same in Safari's engine
 ```
 
 With `TEST_DATABASE_URL` set, the database tests run against a real Postgres. They start from the tables as they were before the current schema, and cover the upgrade, the upserts, failure logging, backfilling, forecasting and the accuracy views.
@@ -125,6 +128,7 @@ With `TEST_DATABASE_URL` set, the database tests run against a real Postgres. Th
 CI (`.github/workflows/ci.yml`) runs on every push and pull request:
 
 - all the tests, against a Postgres service;
+- the dashboard in a browser, with made-up readings;
 - a dry run against the live API, to catch format changes;
 - a smoke test that downloads and runs the forecasting model.
 
