@@ -31,3 +31,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+
+# The test browser
+node_modules/
